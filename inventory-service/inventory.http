@@ -1,0 +1,29 @@
+### Inventory demo requests (IntelliJ HTTP client). Use port 8090 if your gateway runs on 8090.
+### Security is not added yet, so no token is needed for now.
+
+### 1. Read stock (expect quantity 5)
+GET http://localhost:8082/api/inventory/KB-100
+
+### 2. Unknown SKU (expect 404 and the common error JSON)
+GET http://localhost:8082/api/inventory/NOPE-1
+
+### 3. Add 10 units (expect quantity 15)
+POST http://localhost:8082/api/inventory/KB-100/replenishments
+Content-Type: application/json
+
+{ "quantity": 10 }
+
+### 4. Quantity 0 (expect 400 VALIDATION_ERROR)
+POST http://localhost:8082/api/inventory/KB-100/replenishments
+Content-Type: application/json
+
+{ "quantity": 0 }
+
+### 5. Quantity 10001 (expect 400 VALIDATION_ERROR)
+POST http://localhost:8082/api/inventory/KB-100/replenishments
+Content-Type: application/json
+
+{ "quantity": 10001 }
+
+### 6. Same read through the Gateway (change 8080 to 8090 if needed)
+GET http://localhost:8080/api/inventory/KB-100
