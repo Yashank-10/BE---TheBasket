@@ -1,4 +1,4 @@
-package com.thebasket.order.dto;
+package com.thebasket.order.dto.request;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+// Body of POST /api/orders. The customer is NOT here: it comes from the request header.
 public record CreateOrderRequest(
         @NotBlank(message = "sku is required")
         @Size(max = 50, message = "sku must be at most 50 characters")

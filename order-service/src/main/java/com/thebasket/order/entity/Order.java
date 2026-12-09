@@ -1,8 +1,9 @@
-package com.thebasket.order.domain;
+package com.thebasket.order.entity;
 
 import java.time.Instant;
 import java.util.UUID;
 
+import com.thebasket.order.entity.OrderStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** One customer order. The table is named customer_orders because ORDER is a reserved SQL word. */
+// One customer order. The table is named customer_orders because ORDER is a reserved SQL word.
 @Entity
 @Table(name = "customer_orders")
 public class Order {

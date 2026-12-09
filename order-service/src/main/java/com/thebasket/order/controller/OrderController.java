@@ -13,9 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.thebasket.order.dto.CreateOrderRequest;
-import com.thebasket.order.dto.OrderPageResponse;
-import com.thebasket.order.dto.OrderResponse;
+import com.thebasket.order.dto.request.CreateOrderRequest;
+import com.thebasket.order.dto.response.OrderPageResponse;
+import com.thebasket.order.dto.response.OrderResponse;
 import com.thebasket.order.exception.InvalidRequestException;
 import com.thebasket.order.service.OrderService;
 
@@ -43,7 +43,9 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public OrderResponse get(@RequestHeader(CUSTOMER_ID_HEADER) String customerIdHeader, @PathVariable UUID id) {
+    public OrderResponse get(
+            @RequestHeader(CUSTOMER_ID_HEADER) String customerIdHeader,
+            @PathVariable UUID id) {
         return orderService.get(customerId(customerIdHeader), id);
     }
 
@@ -61,19 +63,14 @@ public class OrderController {
         return orderService.list(customerId(customerIdHeader), page, size);
     }
 
-    /**
-     * TEMPORARY: login is not built yet, so the caller's identity comes from the X-Customer-Id header.
-     * Later the JWT subject (the "sub" claim) will replace this header, and this is the only
-     * method that has to change. The customer id must never be taken from the request body.
-     * A missing header is already rejected by Spring with 400; this also rejects empty or too long values.
-     */
     private String customerId(String headerValue) {
         if (headerValue == null || headerValue.isBlank()) {
             throw new InvalidRequestException(CUSTOMER_ID_HEADER + " must not be empty");
         }
         String customerId = headerValue.trim();
         if (customerId.length() > MAX_CUSTOMER_ID_LENGTH) {
-            throw new InvalidRequestException(CUSTOMER_ID_HEADER + " must be at most " + MAX_CUSTOMER_ID_LENGTH + " characters");
+            throw new InvalidRequestException(
+                    CUSTOMER_ID_HEADER + " must be at most " + MAX_CUSTOMER_ID_LENGTH + " characters");
         }
         return customerId;
     }
