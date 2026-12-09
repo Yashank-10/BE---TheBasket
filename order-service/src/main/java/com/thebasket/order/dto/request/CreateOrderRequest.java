@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size;
 // Body of POST /api/orders. The customer is NOT here: it comes from the request header.
 public record CreateOrderRequest(
         @NotBlank(message = "sku is required")
-        @Size(max = 50, message = "sku must be at most 50 character")
+        @Size(max = 50, message = "sku must be at most 50 characters")
         @Pattern(regexp = "[A-Z0-9-]*", message = "sku may contain only uppercase letters, digits and hyphen")
         String sku,
 
