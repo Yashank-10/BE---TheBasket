@@ -10,8 +10,10 @@ spring:
     # Local development only. Never use this password anywhere else.
     password: ${ORDER_DB_PASSWORD:order_local_only}
   jpa:
+    # Do not keep the DB session open while the response is rendered.
     open-in-view: false
     hibernate:
+      # Flyway owns the schema. Hibernate only checks that entities match it.
       ddl-auto: validate
 
 eureka:
