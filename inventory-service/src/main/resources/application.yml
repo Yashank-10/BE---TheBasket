@@ -26,3 +26,8 @@ management:
     health:
       probes:
         enabled: true
+
+inventory:
+  delay:
+    sku: SLOW-100
+    ms: 8000

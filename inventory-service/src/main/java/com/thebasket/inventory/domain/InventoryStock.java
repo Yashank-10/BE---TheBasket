@@ -40,6 +40,10 @@ public class InventoryStock {
         this.quantity += amount;
         this.updatedAt = Instant.now();
     }
+    public void removeQuantity(int amount) {
+        this.quantity -= amount;
+        this.updatedAt = Instant.now();
+    }
 
     public String getSku() {
         return sku;
