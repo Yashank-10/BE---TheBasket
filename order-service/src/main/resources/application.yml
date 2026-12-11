@@ -28,3 +28,9 @@ management:
     health:
       probes:
         enabled: true
+
+inventory:
+  client:
+    base-url: ${INVENTORY_BASE_URL:http://localhost:8082}
+    connect-timeout: 1s
+    read-timeout: 3s
