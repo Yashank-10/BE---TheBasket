@@ -12,7 +12,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-// One row for every status change of an order. Rows are only added, never changed.
+// One row for every status change of an order Rows are only added, never changed.
 @Entity
 @Table(name = "order_status_history")
 public class OrderStatusHistory {

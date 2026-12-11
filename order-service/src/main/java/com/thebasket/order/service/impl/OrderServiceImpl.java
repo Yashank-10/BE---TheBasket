@@ -2,12 +2,19 @@ package com.thebasket.order.service.impl;
 
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.thebasket.order.client.InventoryClient;
+import com.thebasket.order.client.ReservationOutcome;
+import com.thebasket.order.client.ReservationResult;
 import com.thebasket.order.dto.request.CreateOrderRequest;
 import com.thebasket.order.dto.response.OrderPageResponse;
 import com.thebasket.order.dto.response.OrderResponse;
@@ -18,29 +25,69 @@ import com.thebasket.order.exception.OrderNotFoundException;
 import com.thebasket.order.repository.OrderRepository;
 import com.thebasket.order.repository.OrderStatusHistoryRepository;
 import com.thebasket.order.service.OrderService;
+import com.thebasket.order.service.OrderStatusService;
 
 @Service
 public class OrderServiceImpl implements OrderService {
 
+    private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository historyRepository;
+    private final InventoryClient inventoryClient;
+    private final OrderStatusService orderStatusService;
+    private final TransactionTemplate tx;
 
-    public OrderServiceImpl(OrderRepository orderRepository, OrderStatusHistoryRepository historyRepository) {
+    public OrderServiceImpl(OrderRepository orderRepository,
+                            OrderStatusHistoryRepository historyRepository,
+                            InventoryClient inventoryClient,
+                            OrderStatusService orderStatusService,
+                            PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
         this.historyRepository = historyRepository;
+        this.inventoryClient = inventoryClient;
+        this.orderStatusService = orderStatusService;
+        this.tx = new TransactionTemplate(transactionManager);
     }
 
+    // Not @Transactional on purpose: the Inventory call must happen outside any database transaction.
     @Override
-    @Transactional
     public OrderResponse create(String customerId, CreateOrderRequest request) {
-        Order order = orderRepository.save(new Order(customerId, request.sku(), request.quantity()));
-        historyRepository.save(
-                new OrderStatusHistory(order.getId(), null, OrderStatus.PENDING_RESERVATION, "Order created"));
-        return toResponse(order);
+        // 1. Save the order as PENDING_RESERVATION and commit it.
+        Order saved = tx.execute(status -> {
+            Order order = orderRepository.save(new Order(customerId, request.sku(), request.quantity()));
+            historyRepository.save(
+                    new OrderStatusHistory(order.getId(), null, OrderStatus.PENDING_RESERVATION, "Order created"));
+            return order;
+        });
+
+        // 2. Ask Inventory. The client already applies the 1s connect and 3s read timeouts.
+        ReservationResult result = inventoryClient.reserve(saved.getId(), saved.getSku(), saved.getQuantity());
+        ReservationOutcome outcome = result.outcome();
+
+        // 3. Turn a clear answer into a final status. Anything unclear stays PENDING_RESERVATION.
+        switch (outcome) {
+            case RESERVED -> decide(saved.getId(), OrderStatus.CONFIRMED, "Inventory reserved the stock");
+            case UNAVAILABLE -> decide(saved.getId(), OrderStatus.REJECTED, "Inventory has not enough stock");
+            case SKU_NOT_FOUND -> decide(saved.getId(), OrderStatus.REJECTED, "SKU not found in Inventory");
+            default -> log.warn("Order {} stays PENDING_RESERVATION, Inventory outcome: {} ({})",
+                    saved.getId(), outcome, result.detail());
+        }
+
+        // 4. Read the order again so the response shows the latest status.
+        Order latest = orderRepository.findById(saved.getId())
+                .orElseThrow(() -> new OrderNotFoundException(saved.getId()));
+        return toResponse(latest);
     }
 
+    private void decide(UUID orderId, OrderStatus newStatus, String reason) {
+        try {
+            orderStatusService.changeStatus(orderId, newStatus, reason);
+        } catch (IllegalStateException e) {
+            log.warn("Order {} was already decided differently: {}", orderId, e.getMessage());
+        }
+    }
 
     @Override
     @Transactional(readOnly = true)
