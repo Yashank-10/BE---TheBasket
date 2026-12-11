@@ -1,5 +1,6 @@
 package com.thebasket.order.exception;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -16,10 +17,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.thebasket.order.config.CorrelationIdFilter;
 import com.thebasket.order.dto.response.ApiError;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+/** Turns every exception into the same JSON error shape (ApiError) with the right HTTP status. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -50,32 +53,33 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ApiError> handleMissingHeader(MissingRequestHeaderException ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "MISSING_HEADER", "Required header " + ex.getHeaderName() + " is missing", request);
+        return build(HttpStatus.BAD_REQUEST, "MISSING_HEADER",
+                "Required header " + ex.getHeaderName() + " is missing", request);
     }
 
-    // For example page=abc, size=abc or an order id that is not a UUID.
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Parameter " + ex.getName() + " has an invalid value", request);
+    public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
+                                                       HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER",
+                "Parameter " + ex.getName() + " has an invalid value", request);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleOther(Exception ex, HttpServletRequest request) {
         // Spring's own errors (405 wrong method, 415 wrong content type, ...) already know their status.
-        // Without this check they would wrongly become 500.
         if (ex instanceof ErrorResponse errorResponse) {
             HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
             return build(status, "REQUEST_ERROR", errorResponse.getBody().getDetail(), request);
         }
+        // Never show internal details to the client. The full error goes to the log only.
         log.error("Unexpected error on {}", request.getRequestURI(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Something went wrong", request);
     }
 
+    /** The correlation id is the one the CorrelationIdFilter already chose for this request. */
     private ResponseEntity<ApiError> build(HttpStatus status, String code, String message, HttpServletRequest request) {
-        String correlationId = request.getHeader("X-Correlation-Id");
-        if (correlationId == null || correlationId.isBlank()) {
-            correlationId = UUID.randomUUID().toString();
-        }
+        Object id = request.getAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE);
+        String correlationId = id instanceof String s ? s : UUID.randomUUID().toString();
         ApiError body = new ApiError(Instant.now(), status.value(), code, message, request.getRequestURI(), correlationId);
         return ResponseEntity.status(status).body(body);
     }

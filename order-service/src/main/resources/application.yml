@@ -42,3 +42,7 @@ order:
     interval-ms: 15000
     min-age: 30s
     batch-size: 50
+
+logging:
+  pattern:
+   level: "%5p [%X{correlationId:-}]"
