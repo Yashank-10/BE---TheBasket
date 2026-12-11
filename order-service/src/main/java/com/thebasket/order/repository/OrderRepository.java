@@ -1,5 +1,7 @@
 package com.thebasket.order.repository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.thebasket.order.entity.Order;
+import com.thebasket.order.entity.OrderStatus;
 
 import jakarta.persistence.LockModeType;
 
@@ -20,6 +23,9 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     Optional<Order> findByIdAndCustomerId(UUID id, String customerId);
 
     Page<Order> findByCustomerId(String customerId, Pageable pageable);
+
+    /** Orders in this status that have not changed since before the given time. Used by the recovery job. */
+    List<Order> findByStatusAndUpdatedAtBefore(OrderStatus status, Instant updatedAt, Pageable pageable);
 
     // Locks the row so two callers (a new request and the recovery job) cannot change the same order together.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

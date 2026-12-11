@@ -7,7 +7,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.thebasket.order.client.InventoryClient;
+import com.thebasket.order.client.ReservationResult;
 import com.thebasket.order.dto.request.CreateOrderRequest;
 import com.thebasket.order.dto.response.OrderPageResponse;
 import com.thebasket.order.dto.response.OrderResponse;
@@ -26,21 +29,44 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository historyRepository;
+    private final InventoryClient inventoryClient;
+    private final ReservationSettler settler;
+    private final TransactionTemplate transactionTemplate;
 
-    public OrderServiceImpl(OrderRepository orderRepository, OrderStatusHistoryRepository historyRepository) {
+    public OrderServiceImpl(OrderRepository orderRepository,
+                            OrderStatusHistoryRepository historyRepository,
+                            InventoryClient inventoryClient,
+                            ReservationSettler settler,
+                            TransactionTemplate transactionTemplate) {
         this.orderRepository = orderRepository;
         this.historyRepository = historyRepository;
+        this.inventoryClient = inventoryClient;
+        this.settler = settler;
+        this.transactionTemplate = transactionTemplate;
     }
 
+    /**
+     * Three phases. The database transaction is never open while Inventory is called:
+     * 1. save the order as PENDING_RESERVATION and commit,
+     * 2. ask Inventory (this may take up to 3 seconds),
+     * 3. move the order to CONFIRMED or REJECTED in a new short transaction.
+     * If Inventory does not answer clearly, the order stays PENDING_RESERVATION for the recovery job.
+     */
     @Override
-    @Transactional
     public OrderResponse create(String customerId, CreateOrderRequest request) {
-        Order order = orderRepository.save(new Order(customerId, request.sku(), request.quantity()));
-        historyRepository.save(
-                new OrderStatusHistory(order.getId(), null, OrderStatus.PENDING_RESERVATION, "Order created"));
-        return toResponse(order);
-    }
+        Order order = transactionTemplate.execute(status -> {
+            Order saved = orderRepository.save(new Order(customerId, request.sku(), request.quantity()));
+            historyRepository.save(
+                    new OrderStatusHistory(saved.getId(), null, OrderStatus.PENDING_RESERVATION, "Order created"));
+            return saved;
+        });
 
+        ReservationResult result = inventoryClient.reserve(order.getId(), order.getSku(), order.getQuantity());
+        OrderStatus finalStatus = settler.settle(order.getId(), result, "");
+
+        return new OrderResponse(
+                order.getId(), order.getSku(), order.getQuantity(), finalStatus, order.getCreatedAt());
+    }
 
     @Override
     @Transactional(readOnly = true)

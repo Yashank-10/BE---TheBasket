@@ -10,5 +10,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record InventoryClientProperties(
         @DefaultValue("http://localhost:8082") String baseUrl,
         @DefaultValue("1s") Duration connectTimeout,
-        @DefaultValue("3s") Duration readTimeout) {
+        @DefaultValue("3s") Duration readTimeout,
+        /** Total tries per call, including the first one. Only "connection refused" is retried. */
+        @DefaultValue("3") int maxAttempts,
+        /** Wait between two tries. */
+        @DefaultValue("200ms") Duration retryDelay) {
 }

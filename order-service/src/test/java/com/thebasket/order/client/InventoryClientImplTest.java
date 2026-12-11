@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +31,7 @@ class InventoryClientImplTest {
     private final AtomicReference<String> seenMethod = new AtomicReference<>();
     private final AtomicReference<String> seenPath = new AtomicReference<>();
     private final AtomicReference<String> seenBody = new AtomicReference<>();
+    private final AtomicInteger hits = new AtomicInteger();
 
     @AfterEach
     void stopServer() {
@@ -87,10 +89,11 @@ class InventoryClientImplTest {
     }
 
     @Test
-    void serverError_isUnknown_notAFailure() throws Exception {
+    void serverError_isUnknown_andNotRetried() throws Exception {
         InventoryClient client = clientFor(serve(500, errorJson(500, "INTERNAL_ERROR"), 0), Duration.ofSeconds(2));
 
         assertThat(client.reserve(UUID.randomUUID(), "KB-100", 1).outcome()).isEqualTo(ReservationOutcome.UNKNOWN);
+        assertThat(hits.get()).isEqualTo(1);
     }
 
     @Test
@@ -101,7 +104,7 @@ class InventoryClientImplTest {
     }
 
     @Test
-    void slowInventory_timesOutQuickly_andIsUnknown() throws Exception {
+    void slowInventory_timesOutQuickly_isUnknown_andNotRetried() throws Exception {
         // Inventory answers after 1.5 seconds but we only wait 300 ms.
         InventoryClient client = clientFor(serve(200, RESERVED_JSON, 1500), Duration.ofMillis(300));
 
@@ -111,27 +114,43 @@ class InventoryClientImplTest {
 
         assertThat(result.outcome()).isEqualTo(ReservationOutcome.UNKNOWN);
         assertThat(elapsedMs).isLessThan(1200);
+        assertThat(hits.get()).isEqualTo(1); // a timeout is never retried
     }
 
     @Test
-    void inventoryDown_isUnknown() throws Exception {
-        int closedPort;
-        try (ServerSocket socket = new ServerSocket(0)) {
-            closedPort = socket.getLocalPort();
-        }
+    void inventoryDown_isUnknown_afterThreeTries_withDelayBetween() throws Exception {
+        int closedPort = closedPort();
         InventoryClient client = clientFor(closedPort, Duration.ofSeconds(2));
 
-        assertThat(client.reserve(UUID.randomUUID(), "KB-100", 1).outcome()).isEqualTo(ReservationOutcome.UNKNOWN);
+        long start = System.nanoTime();
+        ReservationResult result = client.reserve(UUID.randomUUID(), "KB-100", 1);
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertThat(result.outcome()).isEqualTo(ReservationOutcome.UNKNOWN);
+        // 3 tries means 2 pauses of 200 ms each.
+        assertThat(elapsedMs).isGreaterThanOrEqualTo(400);
+    }
+
+    @Test
+    void inventoryDown_getReservation_isUnknown() throws Exception {
+        InventoryClient client = clientFor(closedPort(), Duration.ofSeconds(2));
+
         assertThat(client.getReservation(UUID.randomUUID()).outcome()).isEqualTo(ReservationOutcome.UNKNOWN);
     }
 
     // ---- helpers ----
 
     private InventoryClient clientFor(int port, Duration readTimeout) {
-        InventoryClientProperties properties =
-                new InventoryClientProperties("http://127.0.0.1:" + port, Duration.ofMillis(500), readTimeout);
+        InventoryClientProperties properties = new InventoryClientProperties(
+                "http://127.0.0.1:" + port, Duration.ofMillis(500), readTimeout, 3, Duration.ofMillis(200));
         RestClient restClient = new InventoryClientConfig().inventoryRestClient(RestClient.builder(), properties);
-        return new InventoryClientImpl(restClient);
+        return new InventoryClientImpl(restClient, properties);
+    }
+
+    private int closedPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
     }
 
     /** Starts a fake Inventory that answers every request with the given status and JSON. Returns its port. */
@@ -139,6 +158,7 @@ class InventoryClientImplTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(Executors.newCachedThreadPool());
         server.createContext("/", exchange -> {
+            hits.incrementAndGet();
             seenMethod.set(exchange.getRequestMethod());
             seenPath.set(exchange.getRequestURI().getPath());
             seenBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
