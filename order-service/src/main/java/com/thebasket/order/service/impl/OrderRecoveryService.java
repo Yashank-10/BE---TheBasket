@@ -78,6 +78,10 @@ public class OrderRecoveryService {
             log.info("Inventory has no reservation for order {}, sending it again", orderId);
             decision = inventoryClient.reserve(orderId, order.getSku(), order.getQuantity());
         }
+        Order latest = orderRepository.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        if (latest.getStatus() != OrderStatus.PENDING_RESERVATION) {
+            return latest.getStatus();
+        }
         return settler.settle(orderId, decision, "Recovered: ");
     }
 }

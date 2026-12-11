@@ -143,7 +143,7 @@ class InventoryClientImplTest {
     private InventoryClient clientFor(int port, Duration readTimeout) {
         InventoryClientProperties properties = new InventoryClientProperties(
                 "http://127.0.0.1:" + port, Duration.ofMillis(500), readTimeout, 3, Duration.ofMillis(200));
-        RestClient restClient = new InventoryClientConfig().inventoryRestClient(RestClient.builder(), properties);
+        RestClient restClient = new InventoryClientConfig().inventoryRestClient(properties);
         return new InventoryClientImpl(restClient, properties);
     }
 
