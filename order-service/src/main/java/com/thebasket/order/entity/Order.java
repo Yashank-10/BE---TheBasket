@@ -82,4 +82,19 @@ public class Order {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    /**
+     * Moves the order out of PENDING_RESERVATION to CONFIRMED or REJECTED.
+     * A decided order never changes again.
+     */
+    public void changeStatusTo(OrderStatus newStatus) {
+        if (status != OrderStatus.PENDING_RESERVATION) {
+            throw new IllegalStateException("Order " + id + " is already " + status + ", cannot become " + newStatus);
+        }
+        if (newStatus == OrderStatus.PENDING_RESERVATION) {
+            throw new IllegalArgumentException("An order cannot go back to PENDING_RESERVATION");
+        }
+        this.status = newStatus;
+        this.updatedAt = Instant.now();
+    }
 }
