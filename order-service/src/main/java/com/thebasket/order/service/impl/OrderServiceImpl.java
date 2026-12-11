@@ -68,9 +68,9 @@ public class OrderServiceImpl implements OrderService {
 
         // 3. Turn a clear answer into a final status. Anything unclear stays PENDING_RESERVATION.
         switch (outcome) {
-            case RESERVED -> decide(saved.getId(), OrderStatus.CONFIRMED, "Inventory reserved the stock");
-            case UNAVAILABLE -> decide(saved.getId(), OrderStatus.REJECTED, "Inventory has not enough stock");
-            case SKU_NOT_FOUND -> decide(saved.getId(), OrderStatus.REJECTED, "SKU not found in Inventory");
+            case RESERVED -> decide(saved.getId(), OrderStatus.CONFIRMED, "Stock reserved");
+            case UNAVAILABLE -> decide(saved.getId(), OrderStatus.REJECTED, "Not enough stock");
+            case SKU_NOT_FOUND -> decide(saved.getId(), OrderStatus.REJECTED, "Unknown SKU");
             default -> log.warn("Order {} stays PENDING_RESERVATION, Inventory outcome: {} ({})",
                     saved.getId(), outcome, result.detail());
         }

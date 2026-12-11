@@ -36,6 +36,10 @@ public class OrderStatusServiceImpl implements OrderStatusService {
         }
 
         OrderStatus oldStatus = order.getStatus();
+        if (oldStatus == OrderStatus.PENDING_RESERVATION && !historyRepository.existsByOrderId(orderId)) {
+            historyRepository.save(new OrderStatusHistory(
+                    orderId, null, OrderStatus.PENDING_RESERVATION, "Order created"));
+        }
         order.changeStatusTo(newStatus); // throws if the order was already decided differently
         historyRepository.save(new OrderStatusHistory(orderId, oldStatus, newStatus, reason));
         return true;

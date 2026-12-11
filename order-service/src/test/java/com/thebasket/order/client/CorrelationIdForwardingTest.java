@@ -41,8 +41,8 @@ class CorrelationIdForwardingTest {
             InventoryClientProperties properties = new InventoryClientProperties(
                     "http://127.0.0.1:" + server.getAddress().getPort(),
                     Duration.ofMillis(500), Duration.ofSeconds(2), 3, Duration.ofMillis(10));
-            RestClient restClient = new InventoryClientConfig().inventoryRestClient(RestClient.builder(), properties);
-            InventoryClient client = new InventoryClientImpl(restClient);
+            RestClient restClient = new InventoryClientConfig().inventoryRestClient( properties);
+            InventoryClient client = new InventoryClientImpl(restClient, properties);
 
             MDC.put(CorrelationIdFilter.MDC_KEY, "order-trace-7");
             try {
