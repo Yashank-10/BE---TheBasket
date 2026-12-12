@@ -1,0 +1,82 @@
+{
+  "realm": "fulfillment",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "CUSTOMER" },
+      { "name": "WAREHOUSE" },
+      { "name": "OPERATIONS" },
+      { "name": "ORDER_SERVICE" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "thebasket-postman",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false,
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "thebasket-react",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:3000/*", "http://localhost:5173/*"],
+      "webOrigins": ["*"],
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "order-service",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "order-service-local-secret",
+      "protocol": "openid-connect"
+    }
+  ],
+  "users": [
+    {
+      "username": "customer1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Customer",
+      "lastName": "One",
+      "email": "customer1@thebasket.local",
+      "credentials": [{ "type": "password", "value": "customer1pass", "temporary": false }],
+      "realmRoles": ["CUSTOMER"]
+    },
+    {
+      "username": "warehouse1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Warehouse",
+      "lastName": "One",
+      "email": "warehouse1@thebasket.local",
+      "credentials": [{ "type": "password", "value": "warehouse1pass", "temporary": false }],
+      "realmRoles": ["WAREHOUSE"]
+    },
+    {
+      "username": "operations1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Operations",
+      "lastName": "One",
+      "email": "operations1@thebasket.local",
+      "credentials": [{ "type": "password", "value": "operations1pass", "temporary": false }],
+      "realmRoles": ["OPERATIONS"]
+    },
+    {
+      "username": "service-account-order-service",
+      "enabled": true,
+      "serviceAccountClientId": "order-service",
+      "realmRoles": ["ORDER_SERVICE"]
+    }
+  ]
+}
