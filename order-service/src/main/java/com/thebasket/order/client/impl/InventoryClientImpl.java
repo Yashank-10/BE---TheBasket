@@ -112,7 +112,12 @@ public class InventoryClientImpl implements InventoryClient {
             }
         }
 
-        // 400, 409, 5xx or anything else: do not guess.
+        if (status == 401 || status == 403) {
+            // Our service token was refused. That is a configuration problem, not an answer about the order.
+            log.error("Inventory refused our service token (HTTP {}). Check the order-service client in Keycloak.", status);
+        }
+
+        // 400, 401, 403, 409, 5xx or anything else: do not guess.
         return ReservationResult.unknown("Inventory answered HTTP " + status);
     }
 

@@ -1,17 +1,356 @@
 {
   "info": {
     "name": "TheBasket Demo",
+    "description": "Run the folders in order. Folder 0 shows the Keycloak logins. Tokens are also fetched and renewed automatically by the collection pre-request script. Before a re-run: powershell -File scripts\\reset-demo.ps1",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "var url = \"http://localhost:8180/realms/fulfillment/protocol/openid-connect/token\";",
+          "var logins = {",
+          "  customerToken:   { grant_type: \"password\", client_id: \"thebasket-postman\", username: \"customer1\",   password: \"customer1pass\" },",
+          "  customer2Token:  { grant_type: \"password\", client_id: \"thebasket-postman\", username: \"customer2\",   password: \"customer2pass\" },",
+          "  warehouseToken:  { grant_type: \"password\", client_id: \"thebasket-postman\", username: \"warehouse1\",  password: \"warehouse1pass\" },",
+          "  operationsToken: { grant_type: \"password\", client_id: \"thebasket-postman\", username: \"operations1\", password: \"operations1pass\" },",
+          "  serviceToken:    { grant_type: \"client_credentials\", client_id: \"order-service\", client_secret: \"order-service-local-secret\" }",
+          "};",
+          "Object.keys(logins).forEach(function (name) {",
+          "  var expiry = Number(pm.collectionVariables.get(name + \"Expiry\") || 0);",
+          "  if (pm.collectionVariables.get(name) && Date.now() < expiry) { return; }",
+          "  pm.sendRequest({",
+          "    url: url, method: \"POST\",",
+          "    header: { \"Content-Type\": \"application/x-www-form-urlencoded\" },",
+          "    body: { mode: \"urlencoded\", urlencoded: Object.keys(logins[name]).map(function (k) { return { key: k, value: logins[name][k] }; }) }",
+          "  }, function (err, res) {",
+          "    if (err || res.code !== 200) { console.log(\"Keycloak login failed for \" + name, err || res.text()); return; }",
+          "    var j = res.json();",
+          "    pm.collectionVariables.set(name, j.access_token);",
+          "    pm.collectionVariables.set(name + \"Expiry\", Date.now() + (j.expires_in - 30) * 1000);",
+          "  });",
+          "});"
+        ]
+      }
+    }
+  ],
   "item": [
     {
-      "name": "1 Reservation",
+      "name": "0 Auth (Keycloak logins)",
+      "item": [
+        {
+          "name": "A1 Login as customer1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "http://localhost:8180/realms/fulfillment/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "thebasket-postman"
+                },
+                {
+                  "key": "username",
+                  "value": "customer1"
+                },
+                {
+                  "key": "password",
+                  "value": "customer1pass"
+                }
+              ]
+            },
+            "description": "Logs in as customer1 (shopper) and stores the access token in the collection variable {{customerToken}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"customerToken\", pm.response.json().access_token);",
+                  "var p = pm.response.json().access_token.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); var claims = JSON.parse(atob(p));",
+                  "pm.test(\"token has role CUSTOMER\", function () { pm.expect(claims.realm_access.roles).to.include(\"CUSTOMER\"); });",
+                  "pm.test(\"token is meant for thebasket-api (aud)\", function () { pm.expect(claims.aud).to.include(\"thebasket-api\"); });",
+                  "pm.test(\"token issued by the fulfillment realm\", function () { pm.expect(claims.iss).to.eql(\"http://localhost:8180/realms/fulfillment\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A2 Login as customer2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "http://localhost:8180/realms/fulfillment/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "thebasket-postman"
+                },
+                {
+                  "key": "username",
+                  "value": "customer2"
+                },
+                {
+                  "key": "password",
+                  "value": "customer2pass"
+                }
+              ]
+            },
+            "description": "Logs in as customer2 (a second shopper) and stores the access token in the collection variable {{customer2Token}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"customer2Token\", pm.response.json().access_token);",
+                  "var p = pm.response.json().access_token.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); var claims = JSON.parse(atob(p));",
+                  "pm.test(\"token has role CUSTOMER\", function () { pm.expect(claims.realm_access.roles).to.include(\"CUSTOMER\"); });",
+                  "pm.test(\"token is meant for thebasket-api (aud)\", function () { pm.expect(claims.aud).to.include(\"thebasket-api\"); });",
+                  "pm.test(\"token issued by the fulfillment realm\", function () { pm.expect(claims.iss).to.eql(\"http://localhost:8180/realms/fulfillment\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A3 Login as warehouse1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "http://localhost:8180/realms/fulfillment/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "thebasket-postman"
+                },
+                {
+                  "key": "username",
+                  "value": "warehouse1"
+                },
+                {
+                  "key": "password",
+                  "value": "warehouse1pass"
+                }
+              ]
+            },
+            "description": "Logs in as warehouse1 (staff) and stores the access token in the collection variable {{warehouseToken}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"warehouseToken\", pm.response.json().access_token);",
+                  "var p = pm.response.json().access_token.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); var claims = JSON.parse(atob(p));",
+                  "pm.test(\"token has role WAREHOUSE\", function () { pm.expect(claims.realm_access.roles).to.include(\"WAREHOUSE\"); });",
+                  "pm.test(\"token is meant for thebasket-api (aud)\", function () { pm.expect(claims.aud).to.include(\"thebasket-api\"); });",
+                  "pm.test(\"token issued by the fulfillment realm\", function () { pm.expect(claims.iss).to.eql(\"http://localhost:8180/realms/fulfillment\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A4 Login as operations1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "http://localhost:8180/realms/fulfillment/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "thebasket-postman"
+                },
+                {
+                  "key": "username",
+                  "value": "operations1"
+                },
+                {
+                  "key": "password",
+                  "value": "operations1pass"
+                }
+              ]
+            },
+            "description": "Logs in as operations1 (staff) and stores the access token in the collection variable {{operationsToken}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"operationsToken\", pm.response.json().access_token);",
+                  "var p = pm.response.json().access_token.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); var claims = JSON.parse(atob(p));",
+                  "pm.test(\"token has role OPERATIONS\", function () { pm.expect(claims.realm_access.roles).to.include(\"OPERATIONS\"); });",
+                  "pm.test(\"token is meant for thebasket-api (aud)\", function () { pm.expect(claims.aud).to.include(\"thebasket-api\"); });",
+                  "pm.test(\"token issued by the fulfillment realm\", function () { pm.expect(claims.iss).to.eql(\"http://localhost:8180/realms/fulfillment\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A5 Service login (order-service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "http://localhost:8180/realms/fulfillment/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "order-service"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "order-service-local-secret"
+                }
+              ]
+            },
+            "description": "Logs in as the order-service client (what Order Service uses to call Inventory) and stores the access token in the collection variable {{serviceToken}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"serviceToken\", pm.response.json().access_token);",
+                  "var p = pm.response.json().access_token.split(\".\")[1].replace(/-/g,\"+\").replace(/_/g,\"/\"); var claims = JSON.parse(atob(p));",
+                  "pm.test(\"token has role ORDER_SERVICE\", function () { pm.expect(claims.realm_access.roles).to.include(\"ORDER_SERVICE\"); });",
+                  "pm.test(\"token is meant for thebasket-api (aud)\", function () { pm.expect(claims.aud).to.include(\"thebasket-api\"); });",
+                  "pm.test(\"token issued by the fulfillment realm\", function () { pm.expect(claims.iss).to.eql(\"http://localhost:8180/realms/fulfillment\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A6 Wrong password is refused (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "http://localhost:8180/realms/fulfillment/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "thebasket-postman"
+                },
+                {
+                  "key": "username",
+                  "value": "customer1"
+                },
+                {
+                  "key": "password",
+                  "value": "wrong"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"error is invalid_grant\", function () { pm.expect(pm.response.json().error).to.eql(\"invalid_grant\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1 Reservation (Inventory, service token)",
       "item": [
         {
           "name": "R1 Reserve KB-100 x2",
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -47,6 +386,10 @@
             "method": "PUT",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -81,6 +424,10 @@
             "method": "PUT",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -113,7 +460,12 @@
           "name": "R4 Get saved reservation",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              }
+            ],
             "url": "http://localhost:8082/internal/reservations/11111111-1111-1111-1111-111111111111"
           },
           "event": [
@@ -134,6 +486,10 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -167,7 +523,12 @@
           "name": "R6 Get unknown reservation (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              }
+            ],
             "url": "http://localhost:8082/internal/reservations/99999999-9999-9999-9999-999999999999"
           },
           "event": [
@@ -188,6 +549,10 @@
           "request": {
             "method": "PUT",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -223,6 +588,10 @@
             "method": "PUT",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -257,6 +626,10 @@
             "method": "PUT",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -285,11 +658,16 @@
           ]
         },
         {
-          "name": "R10 Internal API blocked at Gateway (404)",
+          "name": "R10 Internal API blocked at Gateway (403, even with a valid token)",
           "request": {
             "method": "GET",
-            "header": [],
-            "url": "http://localhost:8090/internal/reservations/11111111-1111-1111-1111-111111111111"
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "http://localhost:8080/internal/reservations/11111111-1111-1111-1111-111111111111"
           },
           "event": [
             {
@@ -297,7 +675,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });"
                 ]
               }
             }
@@ -306,7 +684,7 @@
       ]
     },
     {
-      "name": "2 Order flow",
+      "name": "2 Order flow (customer1, via Order Service)",
       "item": [
         {
           "name": "O1 Create order KB-100 x2 (CONFIRMED)",
@@ -314,8 +692,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               },
               {
                 "key": "Content-Type",
@@ -340,7 +718,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
-                  "var j = pm.response.json(); if (j.id) { pm.collectionVariables.set(\"orderId\", j.id); }\npm.test(\"status is CONFIRMED\", function () { pm.expect(pm.response.json().status).to.eql(\"CONFIRMED\"); });"
+                  "var j = pm.response.json(); if (j.id) { pm.collectionVariables.set(\"orderId\", j.id); }",
+                  "pm.test(\"status is CONFIRMED\", function () { pm.expect(pm.response.json().status).to.eql(\"CONFIRMED\"); });"
                 ]
               }
             }
@@ -352,8 +731,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               },
               {
                 "key": "Content-Type",
@@ -389,8 +768,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               },
               {
                 "key": "Content-Type",
@@ -426,8 +805,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               },
               {
                 "key": "Content-Type",
@@ -464,8 +843,8 @@
             "method": "GET",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               }
             ],
             "url": "http://localhost:8081/api/orders/{{orderId}}"
@@ -489,8 +868,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               },
               {
                 "key": "Content-Type",
@@ -526,8 +905,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               },
               {
                 "key": "Content-Type",
@@ -558,7 +937,7 @@
           ]
         },
         {
-          "name": "O8 Missing X-Customer-Id (400)",
+          "name": "O8 No token (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -584,7 +963,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });"
+                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"code is UNAUTHENTICATED\", function () { pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"); });"
                 ]
               }
             }
@@ -596,11 +976,11 @@
             "method": "GET",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               }
             ],
-            "url": "http://localhost:8090/api/orders?page=0&size=10"
+            "url": "http://localhost:8080/api/orders?page=0&size=10"
           },
           "event": [
             {
@@ -620,8 +1000,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Customer-Id",
-                "value": "cust-1"
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
               },
               {
                 "key": "Content-Type",
@@ -647,6 +1027,526 @@
                 "exec": [
                   "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });",
                   "pm.test(\"status is PENDING_RESERVATION\", function () { pm.expect(pm.response.json().status).to.eql(\"PENDING_RESERVATION\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 Security (who may do what)",
+      "item": [
+        {
+          "name": "S1 Orders via Gateway, no token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"code is UNAUTHENTICATED\", function () { pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S2 Garbage token (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not.a.token"
+              }
+            ],
+            "url": "http://localhost:8080/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S3 Warehouse staff on /api/orders (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{warehouseToken}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"code is FORBIDDEN\", function () { pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S4 Service token on /api/orders (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{serviceToken}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S5 customer1 reads own order via Gateway (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"status is CONFIRMED\", function () { pm.expect(pm.response.json().status).to.eql(\"CONFIRMED\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S6 customer2 reads customer1's order (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"code is ORDER_NOT_FOUND\", function () { pm.expect(pm.response.json().code).to.eql(\"ORDER_NOT_FOUND\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S7 customer2 spoofs X-Customer-Id (still 404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "X-Customer-Id",
+                "value": "customer1"
+              }
+            ],
+            "url": "http://localhost:8080/api/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S8 customer2's own list is empty (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/orders?page=0&size=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"customer2 sees no orders\", function () { pm.expect(pm.response.json().content).to.have.lengthOf(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S9 Customer looks at stock (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "http://localhost:8080/api/inventory/KB-100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S10 Stock lookup, no token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/api/inventory/KB-100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S11 Customer adds stock (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/inventory/KB-100/replenishments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S12 Warehouse adds stock - allowed (404 because SKU does not exist, nothing changes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{warehouseToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/inventory/NOPE-1/replenishments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"code is SKU_NOT_FOUND\", function () { pm.expect(pm.response.json().code).to.eql(\"SKU_NOT_FOUND\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S13 Operations adds stock - allowed (404, nothing changes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operationsToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8080/api/inventory/NOPE-1/replenishments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S14 Reserve stock directly, no token (401)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8082/internal/reservations/55555555-5555-5555-5555-555555555555",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\"NOPE-1\",\"quantity\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S15 Reserve stock with a customer token (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8082/internal/reservations/55555555-5555-5555-5555-555555555555",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\"NOPE-1\",\"quantity\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S16 Reserve stock with an operations token (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operationsToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8082/internal/reservations/55555555-5555-5555-5555-555555555555",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\"NOPE-1\",\"quantity\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S17 /internal via Gateway, no token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/internal/reservations/11111111-1111-1111-1111-111111111111"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S18 Order Service directly, no token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8081/api/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S19 Health check needs no token (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8080/actuator/health/readiness"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
                 ]
               }
             }

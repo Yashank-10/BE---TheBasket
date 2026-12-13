@@ -19,6 +19,13 @@ spring:
               predicates:
                 - Path=/api/inventory/**
 
+# Which Keycloak realm issues the tokens the gateway accepts.
+thebasket:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/fulfillment}
+    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/fulfillment/protocol/openid-connect/certs}
+    audience: thebasket-api
+
 eureka:
   client:
     service-url:

@@ -1,8 +1,12 @@
 {
   "realm": "fulfillment",
   "enabled": true,
-  "sslRequired": "none",
+  "sslRequired": "external",
   "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900,
+  "accessTokenLifespan": 300,
   "roles": {
     "realm": [
       { "name": "CUSTOMER" },
@@ -11,6 +15,11 @@
       { "name": "ORDER_SERVICE" }
     ]
   },
+  "scopeMappings": [
+    { "client": "thebasket-postman", "roles": ["CUSTOMER", "WAREHOUSE", "OPERATIONS"] },
+    { "client": "thebasket-react", "roles": ["CUSTOMER", "WAREHOUSE", "OPERATIONS"] },
+    { "client": "order-service", "roles": ["ORDER_SERVICE"] }
+  ],
   "clients": [
     {
       "clientId": "thebasket-postman",
@@ -18,7 +27,21 @@
       "publicClient": true,
       "directAccessGrantsEnabled": true,
       "standardFlowEnabled": false,
-      "protocol": "openid-connect"
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "thebasket-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "thebasket-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "thebasket-react",
@@ -26,9 +49,24 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
       "redirectUris": ["http://localhost:3000/*", "http://localhost:5173/*"],
-      "webOrigins": ["*"],
-      "protocol": "openid-connect"
+      "webOrigins": ["http://localhost:3000", "http://localhost:5173"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "thebasket-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "thebasket-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "order-service",
@@ -37,8 +75,22 @@
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
       "secret": "order-service-local-secret",
-      "protocol": "openid-connect"
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "thebasket-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "thebasket-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -50,6 +102,16 @@
       "lastName": "One",
       "email": "customer1@thebasket.local",
       "credentials": [{ "type": "password", "value": "customer1pass", "temporary": false }],
+      "realmRoles": ["CUSTOMER"]
+    },
+    {
+      "username": "customer2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Customer",
+      "lastName": "Two",
+      "email": "customer2@thebasket.local",
+      "credentials": [{ "type": "password", "value": "customer2pass", "temporary": false }],
       "realmRoles": ["CUSTOMER"]
     },
     {

@@ -27,6 +27,13 @@ management:
       probes:
         enabled: true
 
+# Which Keycloak realm issues the tokens this service accepts.
+thebasket:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/fulfillment}
+    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/fulfillment/protocol/openid-connect/certs}
+    audience: thebasket-api
+
 inventory:
   delay:
     sku: SLOW-100
