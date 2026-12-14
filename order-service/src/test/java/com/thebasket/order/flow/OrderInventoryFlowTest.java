@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -15,7 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -40,12 +44,17 @@ class OrderInventoryFlowTest {
     private InventoryClient inventoryClient;
 
     private MockMvc mvc() {
-        return MockMvcBuilders.webAppContextSetup(context).build();
+        return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    /** A logged-in shopper: the customer id is the token's "sub" claim and the role is CUSTOMER. */
+    private static RequestPostProcessor customer(String customerId) {
+        return jwt().jwt(token -> token.subject(customerId)).authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
     }
 
     private String place(String customerId, String sku, int quantity) throws Exception {
         return mvc().perform(post("/api/orders")
-                        .header("X-Customer-Id", customerId)
+                        .with(customer(customerId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sku\":\"" + sku + "\",\"quantity\":" + quantity + "}"))
                 .andExpect(status().isCreated())

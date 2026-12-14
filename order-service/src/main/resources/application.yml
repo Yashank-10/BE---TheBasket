@@ -15,6 +15,28 @@ spring:
     hibernate:
       # Flyway owns the schema. Hibernate only checks that entities match it.
       ddl-auto: validate
+  security:
+    oauth2:
+      client:
+        provider:
+          keycloak:
+            # Explicit URL (no discovery), so this service can start even when Keycloak is still starting.
+            token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8180/realms/fulfillment/protocol/openid-connect/token}
+        registration:
+          # Order Service logs in to Keycloak as itself to call Inventory (client credentials flow).
+          inventory-service:
+            provider: keycloak
+            client-id: order-service
+            # Local development only. Real secrets come from the environment / a secret store.
+            client-secret: ${ORDER_SERVICE_CLIENT_SECRET:order-service-local-secret}
+            authorization-grant-type: client_credentials
+
+# Which Keycloak realm issues the tokens this service accepts.
+thebasket:
+  security:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/fulfillment}
+    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/fulfillment/protocol/openid-connect/certs}
+    audience: thebasket-api
 
 eureka:
   client:
